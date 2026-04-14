@@ -1,0 +1,65 @@
+services:
+  caddy:
+    build:
+      context: ./caddy
+      dockerfile: Dockerfile.local
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - uploads_data:/srv/uploads:ro
+    depends_on:
+      - server
+    restart: unless-stopped
+
+  db:
+    image: postgres:18-alpine
+    env_file: .env.local
+    volumes:
+      - postgres_data:/var/lib/postgresql/18/docker
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-quiz} -d $${POSTGRES_DB:-quiz}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    build:
+      context: .
+      dockerfile: workspaces/server/Dockerfile
+    env_file: .env.local
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  migrate:
+    image: ghcr.io/kukymbr/goose-docker:3.27.0
+    profiles: [tools]
+    restart: "no"
+    environment:
+      - GOOSE_DRIVER=postgres
+      - GOOSE_DBSTRING=host=db port=5432 user=${POSTGRES_USER} password=${POSTGRES_PASSWORD} dbname=${POSTGRES_DB} sslmode=disable
+    volumes:
+      - ./workspaces/db/migrations:/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+  uploads_data:

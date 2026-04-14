@@ -1,0 +1,24 @@
+{
+    admin off
+}
+
+:80 {
+    handle /api/* {
+        reverse_proxy server:8080
+    }
+
+    handle /ws {
+        reverse_proxy server:8080
+    }
+
+    handle /uploads/* {
+        root * /srv/uploads
+        uri strip_prefix /uploads
+        file_server
+    }
+
+    # Nuxt dev server on host
+    handle {
+        reverse_proxy host.docker.internal:3000
+    }
+}
